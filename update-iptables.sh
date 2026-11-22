@@ -369,7 +369,7 @@ _UI_ATEXIT_DONE=0
 _ui_atexit() {
   local errno="$?"
 
-  trap - EXIT INT TERM HUP QUIT
+  trap - EXIT INT TERM HUP QUIT ABRT
 
   if [[ $_UI_ATEXIT_DONE -eq 0 ]]; then
     _UI_ATEXIT_DONE=1
@@ -588,7 +588,7 @@ _ui_init() {
     fi
   fi
 
-  trap _ui_atexit EXIT INT TERM HUP QUIT
+  trap _ui_atexit EXIT INT TERM HUP QUIT ABRT
 
   # Reset iptables chains
   #
