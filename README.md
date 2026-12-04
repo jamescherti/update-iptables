@@ -26,12 +26,12 @@ Install `update-iptables` system-wide with the following commands:
 git clone https://github.com/jamescherti/update-iptables
 cd update-iptables
 sudo ./install.sh
-````
+```
 
 Enable the firewall service at boot:
 
-```
-systemctl enable update-iptables
+```bash
+sudo systemctl enable update-iptables
 ```
 
 ## Usage
@@ -99,6 +99,40 @@ sudo systemctl restart update-iptables
 
 The new rule will be integrated automatically, respecting the modular structure of the firewall.
 
+### Creating and Linking Custom Chains
+
+The firewall provides helper functions for creating user-defined chains and linking them to existing chains. These helpers support both IPv4 and IPv6.
+
+- `ui_create_ipv4_chain CHAIN`: Create an IPv4 chain if it does not already exist.
+- `ui_create_ipv6_chain CHAIN`: Create an IPv6 chain if it does not already exist.
+- `ui_create_chain CHAIN`: Create a chain for both IPv4 and IPv6 if it does not already exist.
+- `ui_link_ipv4_chain TARGET_CHAIN USER_CHAIN`: Link an IPv4 user-defined chain to a target chain if the jump rule is absent.
+- `ui_link_ipv6_chain TARGET_CHAIN USER_CHAIN`: Link an IPv6 user-defined chain to a target chain if the jump rule is absent.
+- `ui_link_chain TARGET_CHAIN USER_CHAIN`: Link a user-defined chain for both IPv4 and IPv6 if the jump rules are absent.
+
+The link helpers insert missing jump rules at position 1 of the target chain. Existing matching jump rules are left unchanged.
+
+For example, create a custom chain named `UI_CUSTOM` and link it to `UI_INPUT`:
+
+```bash
+# Create the custom chain for IPv4 and IPv6.
+ui_create_chain UI_CUSTOM
+
+# Link the custom chain to UI_INPUT for IPv4 and IPv6.
+ui_link_chain UI_INPUT UI_CUSTOM
+
+# Flush your custom chain to ensure a clean state
+ip46tables -F UI_CUSTOM
+
+# Add custom rules to the chain.
+iptables -A UI_CUSTOM -p tcp --dport 8080 -j ACCEPT
+ip6tables -A UI_CUSTOM -p tcp --dport 8080 -j ACCEPT
+```
+
+The IPv4-specific and IPv6-specific helpers can also be used independently when different rules or configurations are required for each protocol.
+
+These helpers are intended for use in `.rules` scripts and can be combined with direct `iptables` and `ip6tables` commands.
+
 ## Features
 
 - **Low-level `iptables` control**: Defines firewall rules directly using `iptables` and `ip6tables` without intermediate management layers.
@@ -109,7 +143,7 @@ The new rule will be integrated automatically, respecting the modular structure 
 
 - **IPv4 and IPv6 support**: Applies rules consistently to both `iptables` and `ip6tables`.
 
-- **Custom rule chains**: Introduces dedicated chains (`UI_INPUT`, `UI_OUTPUT`, `UI_FORWARD`, `UI_PREROUTING`, `UI_POSTROUTING`) to isolate managed rules from system chains.
+- **Custom rule chains**: Introduces dedicated chains (`UI_INPUT`, `UI_OUTPUT`, `UI_FORWARD`, `UI_PREROUTING`, `UI_POSTROUTING`) to isolate managed rules from system chains. Provides helpers to create and link additional user-defined chains for IPv4 and IPv6.
 
 - **Per-user network policies**: Allows outgoing traffic to be restricted or permitted based on the Unix user ID using the `owner` module.
 
