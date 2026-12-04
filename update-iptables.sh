@@ -63,6 +63,91 @@ _UI_UPDATE_IPTABLES_RULES_CFG_DIR="/etc/update-iptables.d"
 _UI_VERBOSE=1
 _UI_IPV6_ENABLED=0
 
+# Create an iptables chain if it does not already exist.
+#
+# Arguments:
+#   $1: Name of the iptables chain.
+# shellcheck disable=SC2329
+ui_create_ipv4_chain() {
+  local chain="$1"
+
+  if ! iptables -n -L "$chain" &>/dev/null; then
+    iptables -N "$chain"
+  fi
+}
+
+# Create an ip6tables chain if it does not already exist.
+#
+# Arguments:
+#   $1: Name of the chain.
+# shellcheck disable=SC2329
+ui_create_ipv6_chain() {
+  local chain="$1"
+
+  if ! ip6tables -n -L "$chain" &>/dev/null; then
+    ip6tables -N "$chain"
+  fi
+}
+
+# Create an iptables chain for IPv4 and IPv6 if it does not already exist.
+#
+# Arguments:
+#   $1: Name of the chain.
+# shellcheck disable=SC2329
+ui_create_chain() {
+  local chain="$1"
+
+  ui_create_ipv4_chain "$chain" || return
+  ui_create_ipv6_chain "$chain"
+}
+
+# Link a user-defined chain to another chain if the jump rule is absent.
+# Insert the rule at the top of the target chain.
+#
+# Arguments:
+#   $1: Name of the target chain.
+#   $2: Name of the user-defined chain.
+# shellcheck disable=SC2329
+ui_link_ipv4_chain() {
+  local target_chain="$1"
+  local user_chain="$2"
+
+  if ! iptables -C "$target_chain" -j "$user_chain" &>/dev/null; then
+    iptables -I "$target_chain" 1 -j "$user_chain"
+  fi
+}
+
+# Link a user-defined chain to another chain if the jump rule is absent.
+# Insert the rule at the top of the target chain.
+#
+# Arguments:
+#   $1: Name of the target chain.
+#   $2: Name of the user-defined chain.
+# shellcheck disable=SC2329
+ui_link_ipv6_chain() {
+  local target_chain="$1"
+  local user_chain="$2"
+
+  if ! ip6tables -C "$target_chain" -j "$user_chain" &>/dev/null; then
+    ip6tables -I "$target_chain" 1 -j "$user_chain"
+  fi
+}
+
+# Link a user-defined chain to another chain for IPv4 and IPv6.
+# Insert each jump rule at the top of the target chain if absent.
+#
+# Arguments:
+#   $1: Name of the target chain.
+#   $2: Name of the user-defined chain.
+# shellcheck disable=SC2329
+ui_link_chain() {
+  local target_chain="$1"
+  local user_chain="$2"
+
+  ui_link_ipv4_chain "$target_chain" "$user_chain" || return
+  ui_link_ipv6_chain "$target_chain" "$user_chain"
+}
+
 # Set the default policy of the INPUT, OUTPUT, and FORWARD chains to DROP. This
 # establishes a default-deny firewall policy for both IPv4 and IPv6.
 # shellcheck disable=SC2317
@@ -471,6 +556,7 @@ ui_enable_logging() {
     ip46tables -A "LOGGING_$item" -j RETURN
   done
 }
+
 _ui_source_all_update_iptables_files() {
   local directory="$_UI_UPDATE_IPTABLES_RULES_CFG_DIR"
   local file
