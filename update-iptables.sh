@@ -71,7 +71,7 @@ _UI_IPV6_ENABLED=0
 ui_create_ipv4_chain() {
   local chain="$1"
 
-  if ! iptables -n -L "$chain" &>/dev/null; then
+  if ! iptables -S "$chain" &>/dev/null; then
     iptables -N "$chain"
   fi
 }
@@ -84,7 +84,7 @@ ui_create_ipv4_chain() {
 ui_create_ipv6_chain() {
   local chain="$1"
 
-  if ! ip6tables -n -L "$chain" &>/dev/null; then
+  if ! ip6tables -S "$chain" &>/dev/null; then
     ip6tables -N "$chain"
   fi
 }
@@ -96,9 +96,12 @@ ui_create_ipv6_chain() {
 # shellcheck disable=SC2329
 ui_create_chain() {
   local chain="$1"
+  local status=0
 
-  ui_create_ipv4_chain "$chain" || return
-  ui_create_ipv6_chain "$chain"
+  ui_create_ipv4_chain "$chain" || status=1
+  ui_create_ipv6_chain "$chain" || status=1
+
+  return "$status"
 }
 
 # Link a user-defined chain to another chain if the jump rule is absent.
