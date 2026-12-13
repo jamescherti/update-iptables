@@ -581,11 +581,8 @@ _ui_source_all_update_iptables_files() {
 
 _ui_parse_args() {
   OPTIND=1
-  while getopts ":hrv" opt; do
+  while getopts ":hv" opt; do
     case ${opt} in
-    r)
-      true
-      ;;
     v)
       _UI_VERBOSE=1
       ;;
