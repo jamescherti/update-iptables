@@ -476,15 +476,24 @@ _ui_atexit() {
       echo "ERROR with iptables!" >&2
       echo "[INFO] Locking down policies to DROP due to failure." >&2
 
-      # Best-effort lockdown: a failing call must not prevent the remaining
-      # policies from being set to DROP.
+      # Attempt every policy lockdown so that all errors are displayed,
+      # then fail the run with exit code 1 if any lockdown call failed.
       local policy
+      local lockdown_error=0
       for policy in FORWARD INPUT OUTPUT; do
-        iptables -P "$policy" DROP \
-          || echo "Warning: failed to set IPv4 $policy policy to DROP." >&2
-        ip6tables -P "$policy" DROP \
-          || echo "Warning: failed to set IPv6 $policy policy to DROP." >&2
+        iptables -P "$policy" DROP || {
+          echo "Warning: failed to set IPv4 $policy policy to DROP." >&2
+          lockdown_error=1
+        }
+        ip6tables -P "$policy" DROP || {
+          echo "Warning: failed to set IPv6 $policy policy to DROP." >&2
+          lockdown_error=1
+        }
       done
+
+      if [[ $lockdown_error -ne 0 ]]; then
+        errno=1
+      fi
     else
       if [[ -n "$_UI_IPTABLES_FILE_AFTER" ]]; then
         echo "[SAVE] Rules saved to: $_UI_IPTABLES_FILE_AFTER"
