@@ -432,6 +432,7 @@ ip6tables() {
 # Called indirectly from the sourced rules files, so ShellCheck cannot see
 # the calls.
 # shellcheck disable=SC2317
+# shellcheck disable=SC2329
 ip46tables() {
   iptables "$@"
   ip6tables "$@"
