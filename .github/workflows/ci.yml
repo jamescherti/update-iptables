@@ -1,0 +1,60 @@
+#
+# Author: James Cherti
+# URL: https://github.com/jamescherti/update-iptables
+# Version: 1.0.3
+#
+# Description:
+# ------------
+# Sandbox functional tests for update-iptables.sh using fake iptables
+# binaries (tests/fake). The suite runs unprivileged: every absolute path
+# is redirected into a temporary sandbox and the root check is stubbed out
+# in the sandbox copy only. Exit code 0 means all assertions passed.
+#
+# License:
+# --------
+# Copyright (C) 2012-2026 James Cherti
+#
+# Distributed under terms of the GNU General Public License version 3.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+
+---
+
+name: CI
+
+on:  # yamllint disable rule:truthy
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # No ${{ ... }} interpolation is used inside run: blocks below: all
+    # commands are static, so there is no script-injection surface.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: bash syntax check
+        run: |
+          bash -n update-iptables.sh
+          bash -n install.sh
+          bash -n .github/tests/run_tests.sh
+
+      - name: shellcheck
+        # shellcheck is preinstalled on GitHub ubuntu runners
+        run: shellcheck update-iptables.sh install.sh .github/tests/run_tests.sh
+
+      - name: Sandbox functional tests (fake iptables)
+        run: bash .github/tests/run_tests.sh
