@@ -502,11 +502,11 @@ _ui_atexit() {
 
         echo >"$_UI_IPTABLES_FILE_AFTER"
         if type -P iptables-save &>/dev/null; then
-          iptables-save -w 5 >>"$_UI_IPTABLES_FILE_AFTER"
+          iptables-save >>"$_UI_IPTABLES_FILE_AFTER"
         fi
 
         if type -P ip6tables-save &>/dev/null; then
-          ip6tables-save -w 5 >>"$_UI_IPTABLES_FILE_AFTER"
+          ip6tables-save >>"$_UI_IPTABLES_FILE_AFTER"
         fi
       fi
 
@@ -713,11 +713,11 @@ _ui_init() {
     chmod 600 "$_UI_IPTABLES_FILE_BEFORE"
     echo >"$_UI_IPTABLES_FILE_BEFORE"
     if type -P iptables-save &>/dev/null; then
-      iptables-save -w 5 >>"$_UI_IPTABLES_FILE_BEFORE"
+      iptables-save >>"$_UI_IPTABLES_FILE_BEFORE"
     fi
 
     if type -P ip6tables-save &>/dev/null; then
-      ip6tables-save -w 5 >>"$_UI_IPTABLES_FILE_BEFORE"
+      ip6tables-save >>"$_UI_IPTABLES_FILE_BEFORE"
     fi
   fi
 
