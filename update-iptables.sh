@@ -7,9 +7,6 @@
 #
 # Description:
 # ------------
-# This script automatically sets commonly used permissions for files or
-# directories.
-#
 # The update-iptables script provides a bash script for managing network traffic
 # and routing.
 #
@@ -21,14 +18,15 @@
 # files while maintaining exact visibility into how every packet traverses the
 # kernel network stack.
 #
-# Updates rules can be loaded from:
-#   - /etc/default/update-iptables
-#   - Any files that is in the directory: /etc/default/update-iptables.d/
+# Rules can be loaded from:
+#   - /etc/update-iptables.rules
+#   - Any '*.rules' file in the directory: /etc/update-iptables.d/
 #
 # Requirements:
 # -------------
-# - iptables (which includes: iptables, ip6tables, iptables-save)
-# - Optional: diff
+# - iptables (which includes: iptables, ip6tables, iptables-save,
+#   ip6tables-save)
+# - Optional: diff and cmp
 #
 # License:
 # --------
@@ -67,6 +65,7 @@ _UI_IPV6_ENABLED=0
 #
 # Arguments:
 #   $1: Name of the iptables chain.
+# shellcheck disable=SC2317
 # shellcheck disable=SC2329
 ui_create_ipv4_chain() {
   local chain="$1"
@@ -80,6 +79,7 @@ ui_create_ipv4_chain() {
 #
 # Arguments:
 #   $1: Name of the chain.
+# shellcheck disable=SC2317
 # shellcheck disable=SC2329
 ui_create_ipv6_chain() {
   local chain="$1"
@@ -93,6 +93,7 @@ ui_create_ipv6_chain() {
 #
 # Arguments:
 #   $1: Name of the chain.
+# shellcheck disable=SC2317
 # shellcheck disable=SC2329
 ui_create_chain() {
   local chain="$1"
@@ -110,6 +111,7 @@ ui_create_chain() {
 # Arguments:
 #   $1: Name of the target chain.
 #   $2: Name of the user-defined chain.
+# shellcheck disable=SC2317
 # shellcheck disable=SC2329
 ui_link_ipv4_chain() {
   local target_chain="$1"
@@ -126,6 +128,7 @@ ui_link_ipv4_chain() {
 # Arguments:
 #   $1: Name of the target chain.
 #   $2: Name of the user-defined chain.
+# shellcheck disable=SC2317
 # shellcheck disable=SC2329
 ui_link_ipv6_chain() {
   local target_chain="$1"
@@ -142,6 +145,7 @@ ui_link_ipv6_chain() {
 # Arguments:
 #   $1: Name of the target chain.
 #   $2: Name of the user-defined chain.
+# shellcheck disable=SC2317
 # shellcheck disable=SC2329
 ui_link_chain() {
   local target_chain="$1"
@@ -471,9 +475,16 @@ _ui_atexit() {
       echo >&2
       echo "ERROR with iptables!" >&2
       echo "[INFO] Locking down policies to DROP due to failure." >&2
-      ip46tables -P FORWARD DROP
-      ip46tables -P INPUT DROP
-      ip46tables -P OUTPUT DROP
+
+      # Best-effort lockdown: a failing call must not prevent the remaining
+      # policies from being set to DROP.
+      local policy
+      for policy in FORWARD INPUT OUTPUT; do
+        iptables -P "$policy" DROP \
+          || echo "Warning: failed to set IPv4 $policy policy to DROP." >&2
+        ip6tables -P "$policy" DROP \
+          || echo "Warning: failed to set IPv6 $policy policy to DROP." >&2
+      done
     else
       if [[ -n "$_UI_IPTABLES_FILE_AFTER" ]]; then
         echo "[SAVE] Rules saved to: $_UI_IPTABLES_FILE_AFTER"
@@ -482,11 +493,11 @@ _ui_atexit() {
 
         echo >"$_UI_IPTABLES_FILE_AFTER"
         if type -P iptables-save &>/dev/null; then
-          iptables-save >>"$_UI_IPTABLES_FILE_AFTER"
+          iptables-save -w 5 >>"$_UI_IPTABLES_FILE_AFTER"
         fi
 
         if type -P ip6tables-save &>/dev/null; then
-          ip6tables-save >>"$_UI_IPTABLES_FILE_AFTER"
+          ip6tables-save -w 5 >>"$_UI_IPTABLES_FILE_AFTER"
         fi
       fi
 
@@ -588,9 +599,9 @@ _ui_parse_args() {
       ;;
     h)
       {
-        echo "Usage: $0 [-h] [-r] [-v] [flush]"
+        echo "Usage: $0 [-h] [-v] [flush]"
         echo
-        echo "-v    Enable verbose output for iptables commands"
+        echo "-v    Display the iptables commands being executed (default)"
         echo "-h    Show this help message and exit"
       } >&2
       exit 0
@@ -641,6 +652,11 @@ _ui_init() {
       ip6tables -t nat -F "$chain" 2>/dev/null || true
     done
 
+    # Flush the logging chains installed by ui_enable_logging as well
+    for chain in LOGGING_UI_INPUT LOGGING_UI_OUTPUT LOGGING_UI_FORWARD; do
+      ip46tables -F "$chain" 2>/dev/null || true
+    done
+
     echo "Success: iptables custom rules flushed successfully."
     exit 0
   fi
@@ -650,11 +666,11 @@ _ui_init() {
     chmod 600 "$_UI_IPTABLES_FILE_BEFORE"
     echo >"$_UI_IPTABLES_FILE_BEFORE"
     if type -P iptables-save &>/dev/null; then
-      iptables-save >>"$_UI_IPTABLES_FILE_BEFORE"
+      iptables-save -w 5 >>"$_UI_IPTABLES_FILE_BEFORE"
     fi
 
     if type -P ip6tables-save &>/dev/null; then
-      ip6tables-save >>"$_UI_IPTABLES_FILE_BEFORE"
+      ip6tables-save -w 5 >>"$_UI_IPTABLES_FILE_BEFORE"
     fi
   fi
 
@@ -685,7 +701,7 @@ _ui_init() {
     fi
 
     _ui_log_title "FLUSH IPv6 CHAIN: $chain"
-    if "$IP6TABLES_CMD" -L "$chain" -n &>/dev/null; then
+    if ip6tables -L "$chain" -n &>/dev/null; then
       ip6tables -F "$chain" || true
       if ip6tables -t nat -L -n &>/dev/null; then
         ip6tables -t nat -F "$chain" || true
@@ -695,7 +711,7 @@ _ui_init() {
         ip6tables -t mangle -F "$chain" || true
       fi
     else
-      ip6tables -N "$chain"
+      ip6tables -N "$chain" || true
     fi
   done
 
