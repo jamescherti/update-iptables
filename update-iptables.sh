@@ -519,8 +519,11 @@ _ui_atexit() {
             && [[ -f "$_UI_IPTABLES_FILE_BEFORE" ]]; then
             echo "Diff:"
             echo "-------------------------------------------------------------"
+            # diff exits with 1 when the files differ; an exit code above
+            # 1 is a genuine error and must not be ignored.
             diff --color=auto -rupN \
-              "$_UI_IPTABLES_FILE_BEFORE" "$_UI_IPTABLES_FILE_AFTER" || true
+              "$_UI_IPTABLES_FILE_BEFORE" "$_UI_IPTABLES_FILE_AFTER" \
+              || [[ $? -eq 1 ]]
             echo "-------------------------------------------------------------"
           fi
         fi
@@ -540,8 +543,10 @@ ui_enable_logging() {
   local item
 
   for item in UI_INPUT UI_OUTPUT UI_FORWARD; do
-    # Safely create and flush the logging chain
-    ip46tables -N "LOGGING_$item" 2>/dev/null || true
+    # Create the logging chain if absent, then flush it
+    if ! ip46tables -S "LOGGING_$item" &>/dev/null; then
+      ip46tables -N "LOGGING_$item"
+    fi
     ip46tables -F "LOGGING_$item"
 
     # Append the logging chain to the end of the main chain
@@ -627,6 +632,25 @@ _ui_parse_args() {
   done
 }
 
+# Flush the given chain in the given table, or create the chain if it does
+# not already exist.
+#
+# Arguments:
+#   $1: iptables wrapper command ("iptables" or "ip6tables").
+#   $2: Table name.
+#   $3: Chain name.
+_ui_flush_or_create_chain() {
+  local cmd="$1"
+  local table="$2"
+  local chain="$3"
+
+  if "$cmd" -t "$table" -L "$chain" -n &>/dev/null; then
+    "$cmd" -t "$table" -F "$chain"
+  else
+    "$cmd" -t "$table" -N "$chain"
+  fi
+}
+
 _ui_init() {
   local chain
 
@@ -656,14 +680,28 @@ _ui_init() {
   if [[ $# -gt 0 ]] && [[ $1 == "flush" ]]; then
     # flush (delete) only managed chains cooperatively
     for chain in UI_INPUT UI_OUTPUT UI_FORWARD UI_PREROUTING UI_POSTROUTING; do
-      ip46tables -F "$chain" 2>/dev/null || true
-      iptables -t nat -F "$chain" 2>/dev/null || true
-      ip6tables -t nat -F "$chain" 2>/dev/null || true
+      if iptables -L "$chain" -n &>/dev/null; then
+        iptables -F "$chain"
+      fi
+      if iptables -t nat -L "$chain" -n &>/dev/null; then
+        iptables -t nat -F "$chain"
+      fi
+      if ip6tables -L "$chain" -n &>/dev/null; then
+        ip6tables -F "$chain"
+      fi
+      if ip6tables -t nat -L "$chain" -n &>/dev/null; then
+        ip6tables -t nat -F "$chain"
+      fi
     done
 
     # Flush the logging chains installed by ui_enable_logging as well
     for chain in LOGGING_UI_INPUT LOGGING_UI_OUTPUT LOGGING_UI_FORWARD; do
-      ip46tables -F "$chain" 2>/dev/null || true
+      if iptables -L "$chain" -n &>/dev/null; then
+        iptables -F "$chain"
+      fi
+      if ip6tables -L "$chain" -n &>/dev/null; then
+        ip6tables -F "$chain"
+      fi
     done
 
     echo "Success: iptables custom rules flushed successfully."
