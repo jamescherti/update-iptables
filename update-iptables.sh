@@ -588,7 +588,7 @@ _ui_parse_args() {
       ;;
     h)
       {
-        echo "Usage: $0 [-h] [-r] [-v] [flush|flush-all]"
+        echo "Usage: $0 [-h] [-r] [-v] [flush]"
         echo
         echo "-v    Enable verbose output for iptables commands"
         echo "-h    Show this help message and exit"
@@ -633,7 +633,6 @@ _ui_init() {
   trap "_ui_error_handler" ERR
   set -o errtrace
 
-  # Arg: flush
   if [[ $# -gt 0 ]] && [[ $1 == "flush" ]]; then
     # flush (delete) only managed chains cooperatively
     for chain in UI_INPUT UI_OUTPUT UI_FORWARD UI_PREROUTING UI_POSTROUTING; do
@@ -643,21 +642,6 @@ _ui_init() {
     done
 
     echo "Success: iptables custom rules flushed successfully."
-    exit 0
-  fi
-
-  if [[ $# -gt 0 ]] && [[ $1 == "flush-all" ]]; then
-    rm -f "$_UI_FIRST_SUCCESSFUL_RUN_FILE"
-
-    ip46tables -F
-    ip46tables -Z
-    ip46tables -X
-
-    ip46tables --policy INPUT ACCEPT
-    ip46tables --policy OUTPUT ACCEPT
-    ip46tables --policy FORWARD ACCEPT
-
-    echo "Success: iptables rules flushed successfully."
     exit 0
   fi
 
