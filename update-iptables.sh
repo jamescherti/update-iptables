@@ -430,6 +430,9 @@ ip6tables() {
   return 0
 }
 
+# Called indirectly from the sourced rules files, so ShellCheck cannot see
+# the calls.
+# shellcheck disable=SC2317
 ip46tables() {
   iptables "$@"
   ip6tables "$@"
@@ -735,49 +738,42 @@ _ui_init() {
   for chain in UI_INPUT UI_OUTPUT UI_FORWARD; do
     _ui_log_title "FLUSH CHAIN: $chain"
     if iptables -L "$chain" -n &>/dev/null; then
-      iptables -F "$chain" || true
-      if iptables -t nat -L -n &>/dev/null; then
-        iptables -t nat -F "$chain" || true
+      iptables -F "$chain"
+      if iptables -t nat -L "$chain" -n &>/dev/null; then
+        iptables -t nat -F "$chain"
       fi
 
-      if iptables -t mangle -L -n &>/dev/null; then
-        iptables -t mangle -F "$chain" || true
+      if iptables -t mangle -L "$chain" -n &>/dev/null; then
+        iptables -t mangle -F "$chain"
       fi
     else
-      iptables -N "$chain" || true
+      iptables -N "$chain"
     fi
 
     _ui_log_title "FLUSH IPv6 CHAIN: $chain"
     if ip6tables -L "$chain" -n &>/dev/null; then
-      ip6tables -F "$chain" || true
-      if ip6tables -t nat -L -n &>/dev/null; then
-        ip6tables -t nat -F "$chain" || true
+      ip6tables -F "$chain"
+      if ip6tables -t nat -L "$chain" -n &>/dev/null; then
+        ip6tables -t nat -F "$chain"
       fi
 
-      if ip6tables -t mangle -L -n &>/dev/null; then
-        ip6tables -t mangle -F "$chain" || true
+      if ip6tables -t mangle -L "$chain" -n &>/dev/null; then
+        ip6tables -t mangle -F "$chain"
       fi
     else
-      ip6tables -N "$chain" || true
+      ip6tables -N "$chain"
     fi
   done
 
-  # Create the chains
-  # TODO Check if prerouting and postrouting exist?
-  iptables -t nat -F UI_PREROUTING &>/dev/null || true
-  iptables -t nat -N UI_PREROUTING &>/dev/null || true
-  iptables -t nat -F UI_POSTROUTING &>/dev/null || true
-  iptables -t nat -N UI_POSTROUTING &>/dev/null || true
-  iptables -t nat -F UI_OUTPUT &>/dev/null || true
-  iptables -t nat -N UI_OUTPUT &>/dev/null || true
+  # Create the nat chains; flush them when they already exist
+  for chain in UI_PREROUTING UI_POSTROUTING UI_OUTPUT; do
+    _ui_flush_or_create_chain iptables nat "$chain"
+  done
 
   if ip6tables -t nat -L -n &>/dev/null; then
-    ip6tables -t nat -F UI_PREROUTING &>/dev/null || true
-    ip6tables -t nat -N UI_PREROUTING &>/dev/null || true
-    ip6tables -t nat -F UI_POSTROUTING &>/dev/null || true
-    ip6tables -t nat -N UI_POSTROUTING &>/dev/null || true
-    ip6tables -t nat -F UI_OUTPUT &>/dev/null || true
-    ip6tables -t nat -N UI_OUTPUT &>/dev/null || true
+    for chain in UI_PREROUTING UI_POSTROUTING UI_OUTPUT; do
+      _ui_flush_or_create_chain ip6tables nat "$chain"
+    done
   fi
 
   # Attach chains
