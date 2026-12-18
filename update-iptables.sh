@@ -159,7 +159,6 @@ ui_link_chain() {
 # establishes a default-deny firewall policy for both IPv4 and IPv6.
 # shellcheck disable=SC2317
 # shellcheck disable=SC2329
-# shellcheck disable=SC2317
 ui_set_drop_policy() {
   ip46tables -P FORWARD DROP
   ip46tables -P INPUT DROP
@@ -514,7 +513,9 @@ _ui_atexit() {
       fi
 
       if [[ -n "$_UI_IPTABLES_FILE_BEFORE" ]]; then
-        if cmp -s "$_UI_IPTABLES_FILE_AFTER" "$_UI_IPTABLES_FILE_BEFORE"; then
+        # cmp is optional: skip the comparison when it is unavailable
+        if type -P cmp &>/dev/null \
+          && cmp -s "$_UI_IPTABLES_FILE_AFTER" "$_UI_IPTABLES_FILE_BEFORE"; then
           echo "[INFO] Nothing has changed."
         elif type -P diff &>/dev/null \
           && [[ -n "$_UI_IPTABLES_FILE_AFTER" ]]; then
@@ -546,9 +547,14 @@ ui_enable_logging() {
   local item
 
   for item in UI_INPUT UI_OUTPUT UI_FORWARD; do
-    # Create the logging chain if absent, then flush it
-    if ! ip46tables -S "LOGGING_$item" &>/dev/null; then
-      ip46tables -N "LOGGING_$item"
+    # Create the logging chain if absent (checked per protocol so that a
+    # chain present in only one of them does not break the other), then
+    # flush it
+    if ! iptables -S "LOGGING_$item" &>/dev/null; then
+      iptables -N "LOGGING_$item"
+    fi
+    if ! ip6tables -S "LOGGING_$item" &>/dev/null; then
+      ip6tables -N "LOGGING_$item"
     fi
     ip46tables -F "LOGGING_$item"
 
@@ -588,18 +594,37 @@ ui_enable_logging() {
   done
 }
 
+# Rules files are executed by the shell with root privileges, so they must
+# be owned by the effective user (root). Otherwise, an unprivileged user
+# could inject arbitrary commands into the firewall configuration.
+#
+# Arguments:
+#   $1: Path of the rules file or directory to verify.
+_ui_check_rules_owner() {
+  local path="$1"
+
+  if [[ ! -O "$path" ]]; then
+    echo "Error: not owned by root, refusing: $path" >&2
+    exit 1
+  fi
+}
+
 _ui_source_all_update_iptables_files() {
   local directory="$_UI_UPDATE_IPTABLES_RULES_CFG_DIR"
   local file
 
   if [[ -d "$directory" ]]; then
+    _ui_check_rules_owner "$directory"
+
     while IFS= read -r -d '' file; do
+      _ui_check_rules_owner "$file"
       if [[ -r "$file" ]]; then
         _ui_log_title "[RULES] $file"
         # shellcheck disable=SC1090
         source "$file"
       else
-        echo "[IGNORED] Cannot read: $file"
+        echo "Error: cannot read rules file, refusing: $file" >&2
+        exit 1
       fi
     done < <(find "$directory" -name '*.rules' -type f -print0 | sort -z)
   else
@@ -832,6 +857,7 @@ _ui_main() {
 
   # CUSTOM RULES
   if [[ -f "$_UI_UPDATE_IPTABLES_CFG_FILE" ]]; then
+    _ui_check_rules_owner "$_UI_UPDATE_IPTABLES_CFG_FILE"
     _ui_log_title "[RULES] $_UI_UPDATE_IPTABLES_CFG_FILE"
     # shellcheck disable=SC1090
     source "$_UI_UPDATE_IPTABLES_CFG_FILE"
