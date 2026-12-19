@@ -433,6 +433,73 @@ else
   check no "run succeeds without cmp (rc=$rc)"
 fi
 
+echo "===== TEST 11: zero rules files abort and fail closed ====="
+mv "$SB/run/rules.rules" "$SB/run/rules.rules.bak"
+mv "$SB/run/rules.d" "$SB/run/rules.d.bak"
+mkdir "$SB/run/rules.d"
+out=$("$SCRIPT" 2>&1)
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q "no rules file found" <<<"$out"; then
+  check ok "zero rules files aborts (rc=$rc)"
+else
+  check no "zero rules files aborts (rc=$rc): $out"
+fi
+if grep -q "ERROR with iptables!" <<<"$out"; then
+  check ok "empty config triggers the lockdown handler"
+else
+  check no "empty config triggers the lockdown handler"
+fi
+if python3 - "$SB/run" <<'PYEOF'
+import json, sys
+v4 = json.load(open(sys.argv[1] + "/state.v4"))
+v6 = json.load(open(sys.argv[1] + "/state.v6"))
+f4 = v4["tables"]["filter"]
+f6 = v6["tables"]["filter"]
+for c in ("INPUT", "OUTPUT", "FORWARD"):
+    assert v4["policy"]["filter"][c] == "DROP", (4, c, "policy")
+    assert v6["policy"]["filter"][c] == "DROP", (6, c, "policy")
+    assert f4["UI_" + c] == [], (4, c, "not flushed")
+    assert f6["UI_" + c] == [], (6, c, "not flushed")
+    # Base chains keep their jump rules (only managed chains are flushed)
+    assert f4[c] != [], (4, c, "base chain emptied")
+print("PASS: fail closed: managed chains flushed, policies DROP")
+PYEOF
+then
+  :
+else
+  check no "fail closed: managed chains flushed, policies DROP"
+  fail=1
+fi
+# A drop-in alone (no main file) must be enough
+printf 'ui_allow_loopback\n' > "$SB/run/rules.d/10-one.rules"
+out=$("$SCRIPT" 2>&1)
+rc=$?
+if [[ $rc -eq 0 ]]; then
+  check ok "drop-in without main file runs (rc=$rc)"
+else
+  check no "drop-in without main file runs (rc=$rc): $out"
+fi
+rm -f "$SB/run/rules.d/10-one.rules"
+# The main file alone (no drop-in directory) must be enough too
+mv "$SB/run/rules.rules.bak" "$SB/run/rules.rules"
+rmdir "$SB/run/rules.d"
+out=$("$SCRIPT" 2>&1)
+rc=$?
+if [[ $rc -eq 0 ]]; then
+  check ok "main file without drop-in dir runs (rc=$rc)"
+else
+  check no "main file without drop-in dir runs (rc=$rc): $out"
+fi
+# Restore the full config and rebuild a known state for the flush test
+mv "$SB/run/rules.d.bak" "$SB/run/rules.d"
+out=$("$SCRIPT" 2>&1)
+rc=$?
+if [[ $rc -eq 0 ]]; then
+  check ok "full config restored (rc=$rc)"
+else
+  check no "full config restored (rc=$rc): $out"
+fi
+
 echo "===== TEST 9: flush subcommand ====="
 out=$("$SCRIPT" flush 2>&1)
 rc=$?

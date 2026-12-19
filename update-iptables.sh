@@ -60,6 +60,7 @@ _UI_UPDATE_IPTABLES_RULES_CFG_DIR="/etc/update-iptables.d"
 
 _UI_VERBOSE=1
 _UI_IPV6_ENABLED=0
+_UI_RULES_LOADED=0
 
 # Create an iptables chain if it does not already exist.
 #
@@ -620,6 +621,7 @@ _ui_source_all_update_iptables_files() {
     while IFS= read -r -d '' file; do
       _ui_check_rules_owner "$file"
       if [[ -r "$file" ]]; then
+        _UI_RULES_LOADED=1
         _ui_log_title "[RULES] $file"
         # shellcheck disable=SC1090
         source "$file"
@@ -859,11 +861,25 @@ _ui_main() {
   # CUSTOM RULES
   if [[ -f "$_UI_UPDATE_IPTABLES_CFG_FILE" ]]; then
     _ui_check_rules_owner "$_UI_UPDATE_IPTABLES_CFG_FILE"
+    _UI_RULES_LOADED=1
     _ui_log_title "[RULES] $_UI_UPDATE_IPTABLES_CFG_FILE"
     # shellcheck disable=SC1090
     source "$_UI_UPDATE_IPTABLES_CFG_FILE"
   fi
   _ui_source_all_update_iptables_files
+
+  # No main file and no drop-in is a misconfiguration, not an intentional
+  # empty firewall. Fail closed: _ui_atexit locks the policies to DROP.
+  if [[ $_UI_RULES_LOADED -eq 0 ]]; then
+    {
+      echo "Error: no rules file found: neither" \
+        "$_UI_UPDATE_IPTABLES_CFG_FILE nor any *.rules in" \
+        "$_UI_UPDATE_IPTABLES_RULES_CFG_DIR."
+      echo "Refusing to apply an empty firewall; no rules are installed and" \
+        "the default policies are locked to DROP."
+    } >&2
+    exit 1
+  fi
 
   _ui_atexit
 }
